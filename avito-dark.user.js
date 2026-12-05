@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.1
+// @version      1.4.2
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -49,6 +49,8 @@
         scope + ' ::selection { background-color: #275b85; color: #fff; }',
         scope + ' [' + tones + '] { transition-property: opacity, transform !important; }',
         scope + ' :is([data-marker="search-form/logo"], a[href="/"][title^="Авито"]) svg + svg path:not([fill]) { fill: ' + paint.text + ' !important; }',
+        scope + ' [data-marker="search-form/logo"] > span:not([class*="logo_compact-"]) > svg path:not([fill]), ' +
+            scope + ' [data-marker="search-form/logo/postfix"] svg path:not([fill]) { fill: ' + paint.text + ' !important; }',
         scope + ' dialog::backdrop { background-color: rgb(8 12 18 / 70%); }',
         scope + ' [style*="--semantics-components-messenger-bubble-incoming:"] {' +
             '--semantics-components-messenger-bubble-incoming: #2c323a !important;' +
@@ -536,6 +538,11 @@
     `;
 
     const catalogSidebar = ':is([data-marker="search-filters"], [class*="sideCatalog-"]:has([data-marker="search-filters"]))';
+    const filterInput = 'input:is(:not([type]), [type="text"], [type="search"], [type="number"])';
+    const filterField = 'label:has(' + filterInput + '[data-marker$="/input"])';
+    const filterCheckbox = 'input[type="checkbox"]:is([data-marker$="/toggle"], label[role="checkbox"] input)';
+    const filterRadio = 'label:where([data-marker*="/option("], [role="group"] label) > input[type="radio"]';
+
     const catalogCss = `
         @layer avitoNightCatalog {
             ${scope} [data-marker="more-popup"]:has([data-rubricator-scrollable]) {
@@ -569,7 +576,8 @@
                 background-color: ${paint.panel} !important;
                 accent-color: #3589bf;
 
-                & :where(a, label, legend, p, span, h2, h3, h4, h5, input, select):not([class*="badge" i], [class*="badge" i] *) {
+                & :where(a, label, legend, p, span, h2, h3, h4, h5, input, select,
+                    label[role="checkbox"] > div + div):not([class*="badge" i], [class*="badge" i] *) {
                     color: ${paint.text} !important;
                     -webkit-text-fill-color: currentColor !important;
                     transition-property: opacity, transform !important;
@@ -580,25 +588,82 @@
                 }
                 & a[href]:is(:hover, :focus-visible) { text-decoration: underline; }
 
-                & :is(select, input:is([type="text"], [type="search"], [type="number"])) {
+                & :is(select, ${filterInput}, ${filterField}) {
                     background-color: ${paint.field} !important;
                     border-color: ${paint.line} !important;
+                    transition-property: opacity, transform !important;
                 }
-
-                & :is(input[type="checkbox"], input[type="radio"])[data-marker$="/toggle"] + div {
+                & ${filterField}:focus-within {
+                    border-color: ${paint.blue} !important;
+                }
+                & ${filterField} ${filterInput} {
+                    background-color: transparent !important;
+                }
+                & :is(${filterCheckbox}, input[type="radio"][data-marker$="/toggle"]) + div,
+                & ${filterRadio} + span {
                     background-color: ${paint.field} !important;
                     border-color: #687889 !important;
                     transition-property: opacity, transform !important;
                 }
-                & label:hover :is(input[type="checkbox"], input[type="radio"])[data-marker$="/toggle"]:not(:checked, :disabled) + div {
+                & label:hover :is(${filterCheckbox}, input[type="radio"][data-marker$="/toggle"]):not(:checked, :disabled) + div,
+                & label:hover > input[type="radio"]:not(:checked, :disabled) + span {
                     background-color: ${paint.raised} !important;
                 }
-                & :is(input[type="checkbox"], input[type="radio"])[data-marker$="/toggle"]:checked + div {
+                & :is(${filterCheckbox}, input[type="radio"][data-marker$="/toggle"]):checked + div,
+                & ${filterRadio}:checked + span {
                     background-color: #245578 !important;
                 }
-                & :is(input[type="checkbox"], input[type="radio"])[data-marker$="/toggle"]:focus-visible + div {
+                & :is(${filterCheckbox}, input[type="radio"][data-marker$="/toggle"]):focus-visible + div,
+                & ${filterRadio}:focus-visible + span {
                     outline: 2px solid ${paint.blue} !important;
                     outline-offset: 2px;
+                }
+            }
+
+            ${scope} [data-marker="item"] {
+                /* Выделение продвижения отрисовано отдельно от текста цены. */
+                & div:has(> [class^="yellowHighlight-"]) {
+                    --avito-catalog-price-ink: ${paint.ink};
+
+                    & > [class^="yellowHighlight-"] {
+                        background-color: #ffe282 !important;
+                        border-radius: 4px;
+                    }
+                }
+                & :is([data-marker="item-price"], [data-marker="item-price-value"]),
+                & :is([data-marker="item-price"], [data-marker="item-price-value"]) :where(strong, span) {
+                    color: var(--avito-catalog-price-ink, ${paint.text}) !important;
+                    -webkit-text-fill-color: currentColor !important;
+                    transition-property: opacity, transform !important;
+                }
+                & [data-marker="old-price-value"] {
+                    color: ${paint.muted} !important;
+                    -webkit-text-fill-color: currentColor !important;
+                }
+                & svg[data-marker^="saleIcon/"][style*="--ds-icon-mask-url"] {
+                    --ds-icon-color: ${paint.muted} !important;
+                    --ds-icon-colorHover: ${paint.text} !important;
+                }
+
+                & [class^="actions-"]:has([data-marker="new-cars-leadgen-form/recall-button"])::before {
+                    background-color: ${paint.panel} !important;
+                    box-shadow: 0 0 4px 8px ${paint.panel} !important;
+                }
+                &:is(:hover, :focus-within) [class^="actions-"]:has([data-marker="new-cars-leadgen-form/recall-button"])::before {
+                    background-color: ${paint.field} !important;
+                    box-shadow: 0 0 4px 8px ${paint.field} !important;
+                }
+                & [data-marker="new-cars-leadgen-form/recall-button"] {
+                    background-color: #7042a8 !important;
+                    transition-property: opacity, transform !important;
+
+                    &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) {
+                        background-color: #8050bb !important;
+                    }
+                    &, & span {
+                        color: #fff !important;
+                        -webkit-text-fill-color: currentColor !important;
+                    }
                 }
             }
         }
