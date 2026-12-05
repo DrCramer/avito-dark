@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.6
+// @version      1.4.7
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -30,6 +30,7 @@
     const control = ':is(a[href], button, input, select, textarea, label, summary, [contenteditable="true"], ' +
         '[role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], ' +
         '[role="menuitemcheckbox"], [role="menuitemradio"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"])';
+    const controlText = ':where(div, span, p, small, strong, h1, h2, h3, h4, h5, h6)';
     const paint = {
         page: '#181b20', panel: '#20242a', field: '#2a3038', raised: '#353c46',
         bluePanel: '#203749', greenPanel: '#213a30', warmPanel: '#41352a',
@@ -52,7 +53,7 @@
         scope + ' ::selection { background-color: #275b85; color: #fff; }',
         scope + ' [' + tones + '] { transition-property: opacity, transform !important; }',
         // Measure the final color even when a control needs no override in one of its states.
-        scope + ' ' + control + ', ' + scope + ' ' + control + ' :where(span, p, small, strong, h1, h2, h3, h4, h5, h6) {' +
+        scope + ' ' + control + ', ' + scope + ' ' + control + ' ' + controlText + ' {' +
             'transition-property: opacity, transform, translate, rotate, scale, box-shadow !important; }',
         scope + ' :is([data-marker="search-form/logo"], a[href="/"][title^="Авито"]) svg + svg path:not([fill]) { fill: ' + paint.text + ' !important; }',
         scope + ' [data-marker="search-form/logo"] > span:not([class*="logo_compact-"]) > svg path:not([fill]), ' +
@@ -583,18 +584,14 @@
                 }
             }
 
-            ${scope} a:is([data-marker="category-widget/title-link"], [data-marker="category-widget/sliced-link"]) {
-                color: ${paint.text} !important;
-
+            ${scope} a:is([data-marker="category-widget/title-link"], [data-marker="category-widget/sliced-link"],
+                [data-marker^="category/["], [data-marker^="category["]) {
                 &:is(:hover, :focus-visible) {
-                    color: ${paint.blue} !important;
+                    --avito-category-link-color: ${paint.blue};
                 }
 
-                & :where(span, p, h2, h3, h4, strong) {
-                    color: inherit !important;
-                }
-
-                &, & :where(span, p, h2, h3, h4, strong) {
+                &, & ${controlText} {
+                    color: var(--avito-category-link-color, ${paint.text}) !important;
                     -webkit-text-fill-color: currentColor !important;
                     transition-property: opacity, transform !important;
                 }
