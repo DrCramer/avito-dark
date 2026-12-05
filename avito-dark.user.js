@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.17
+// @version      1.4.18
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -446,6 +446,13 @@
             & [data-marker="item-view/main-gallery"]:not(:has(#gallery-slider))
                 button:has(img):not([role="option"] *) {
                 background-color: #29313b !important;
+            }
+
+            /* При открытии Avito добавляет крестик и задаёт белый фон внешнему слою. */
+            & [data-marker="item-view/main-gallery"] > div:has(
+                > div > button > svg[fill="black"][viewBox="0 0 24 24"]
+            ) {
+                background-color: ${paint.page} !important;
             }
 
             /* У крестика полноэкранного просмотра жёстко задан чёрный fill. */
