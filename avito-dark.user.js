@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.3
+// @version      1.4.4
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -537,7 +537,7 @@
         }
     `;
 
-    const catalogSidebar = ':is([data-marker="search-filters"], [class*="sideCatalog-"]:has([data-marker="search-filters"]))';
+    const catalogSidebar = ':is([data-marker="search-filters"], [class*="sideCatalog-"]:has([data-marker="rubricator"], [data-marker="search-filters"]))';
     const filterInput = 'input:is(:not([type]), [type="text"], [type="search"], [type="number"])';
     const filterField = 'label:has(' + filterInput + '[data-marker$="/input"])';
     const filterToggle = ':is(input:is([type="checkbox"], [type="radio"])[data-marker$="/toggle"], label[role="checkbox"] input[type="checkbox"])';
@@ -576,7 +576,7 @@
                 background-color: ${paint.panel} !important;
                 accent-color: #3589bf;
 
-                & :where(a, label, legend, p, span, h2, h3, h4, h5, input, select,
+                & :where(a, label, legend, p, span, strong, h2, h3, h4, h5, input, select,
                     label:is([role="checkbox"], [role="radio"]) > div + div,
                     label:is([role="checkbox"], [role="radio"]) > div + div div):not([class*="badge" i], [class*="badge" i] *) {
                     color: ${paint.text} !important;
@@ -588,6 +588,11 @@
                     color: ${paint.blue} !important;
                 }
                 & a[href]:is(:hover, :focus-visible) { text-decoration: underline; }
+
+                /* Авито рисует заглушку фильтров фоновой графикой пустого блока. */
+                & div[class^="root-"][class*=" loading-"]:empty {
+                    filter: brightness(.28);
+                }
 
                 & :is(select, ${filterInput}, ${filterField}, [role="combobox"][data-marker],
                     [data-marker="geoFilters/select"], [data-marker="minimap-banner"]) {
