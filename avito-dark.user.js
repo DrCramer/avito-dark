@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.2
+// @version      1.4.3
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -540,7 +540,7 @@
     const catalogSidebar = ':is([data-marker="search-filters"], [class*="sideCatalog-"]:has([data-marker="search-filters"]))';
     const filterInput = 'input:is(:not([type]), [type="text"], [type="search"], [type="number"])';
     const filterField = 'label:has(' + filterInput + '[data-marker$="/input"])';
-    const filterCheckbox = 'input[type="checkbox"]:is([data-marker$="/toggle"], label[role="checkbox"] input)';
+    const filterToggle = ':is(input:is([type="checkbox"], [type="radio"])[data-marker$="/toggle"], label[role="checkbox"] input[type="checkbox"])';
     const filterRadio = 'label:where([data-marker*="/option("], [role="group"] label) > input[type="radio"]';
 
     const catalogCss = `
@@ -577,7 +577,8 @@
                 accent-color: #3589bf;
 
                 & :where(a, label, legend, p, span, h2, h3, h4, h5, input, select,
-                    label[role="checkbox"] > div + div):not([class*="badge" i], [class*="badge" i] *) {
+                    label:is([role="checkbox"], [role="radio"]) > div + div,
+                    label:is([role="checkbox"], [role="radio"]) > div + div div):not([class*="badge" i], [class*="badge" i] *) {
                     color: ${paint.text} !important;
                     -webkit-text-fill-color: currentColor !important;
                     transition-property: opacity, transform !important;
@@ -588,7 +589,8 @@
                 }
                 & a[href]:is(:hover, :focus-visible) { text-decoration: underline; }
 
-                & :is(select, ${filterInput}, ${filterField}) {
+                & :is(select, ${filterInput}, ${filterField}, [role="combobox"][data-marker],
+                    [data-marker="geoFilters/select"], [data-marker="minimap-banner"]) {
                     background-color: ${paint.field} !important;
                     border-color: ${paint.line} !important;
                     transition-property: opacity, transform !important;
@@ -599,24 +601,33 @@
                 & ${filterField} ${filterInput} {
                     background-color: transparent !important;
                 }
-                & :is(${filterCheckbox}, input[type="radio"][data-marker$="/toggle"]) + div,
+                & ${filterToggle} + div,
                 & ${filterRadio} + span {
                     background-color: ${paint.field} !important;
                     border-color: #687889 !important;
                     transition-property: opacity, transform !important;
                 }
-                & label:hover :is(${filterCheckbox}, input[type="radio"][data-marker$="/toggle"]):not(:checked, :disabled) + div,
+                & label:hover ${filterToggle}:not(:checked, :disabled) + div,
                 & label:hover > input[type="radio"]:not(:checked, :disabled) + span {
                     background-color: ${paint.raised} !important;
                 }
-                & :is(${filterCheckbox}, input[type="radio"][data-marker$="/toggle"]):checked + div,
+                & ${filterToggle}:checked + div,
                 & ${filterRadio}:checked + span {
                     background-color: #245578 !important;
                 }
-                & :is(${filterCheckbox}, input[type="radio"][data-marker$="/toggle"]):focus-visible + div,
+                & ${filterToggle}:focus-visible + div,
                 & ${filterRadio}:focus-visible + span {
                     outline: 2px solid ${paint.blue} !important;
                     outline-offset: 2px;
+                }
+            }
+
+            ${scope} [data-marker="view-change"] svg[style*="--ds-icon-mask-url"] {
+                --ds-icon-color: ${paint.muted} !important;
+                --ds-icon-colorHover: ${paint.text} !important;
+
+                &[data-marker$="/icon-active"] {
+                    --ds-icon-color: ${paint.blue} !important;
                 }
             }
 
@@ -645,13 +656,12 @@
                     --ds-icon-colorHover: ${paint.text} !important;
                 }
 
-                & [class^="actions-"]:has([data-marker="new-cars-leadgen-form/recall-button"])::before {
-                    background-color: ${paint.panel} !important;
-                    box-shadow: 0 0 4px 8px ${paint.panel} !important;
+                &:is(:hover, :focus-within) {
+                    --avito-catalog-action-surface: ${paint.field};
                 }
-                &:is(:hover, :focus-within) [class^="actions-"]:has([data-marker="new-cars-leadgen-form/recall-button"])::before {
-                    background-color: ${paint.field} !important;
-                    box-shadow: 0 0 4px 8px ${paint.field} !important;
+                & [class^="actions-"]:has(> [class^="actionsGrid-"])::before {
+                    background-color: var(--avito-catalog-action-surface, ${paint.panel}) !important;
+                    box-shadow: 0 0 4px 8px var(--avito-catalog-action-surface, ${paint.panel}) !important;
                 }
                 & [data-marker="new-cars-leadgen-form/recall-button"] {
                     background-color: #7042a8 !important;
