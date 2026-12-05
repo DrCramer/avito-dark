@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.7
+// @version      1.4.8
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -26,10 +26,8 @@
     const tones = 'data-avito-night-tones';
     const scope = ':root[' + active + ']';
     const media = 'svg, img, picture, video, canvas, iframe, object, embed, ymaps, [class^="ymaps-"], [class^="ymaps3--"]';
-    const skip = media + ', head, script, style, link, template, noscript, meta, source, input[type="color"]';
-    const control = ':is(a[href], button, input, select, textarea, label, summary, [contenteditable="true"], ' +
-        '[role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], ' +
-        '[role="menuitemcheckbox"], [role="menuitemradio"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"])';
+    const skip = media + ', head, script, style, link, template, noscript, meta, source, input[type="color"], ' +
+        '[hidden]:not([hidden="until-found"]), dialog:not([open])';
     const controlText = ':where(div, span, p, small, strong, h1, h2, h3, h4, h5, h6)';
     const paint = {
         page: '#181b20', panel: '#20242a', field: '#2a3038', raised: '#353c46',
@@ -52,9 +50,8 @@
         scope + ' :focus-visible { outline: 2px solid #70caff !important; outline-offset: 2px; }',
         scope + ' ::selection { background-color: #275b85; color: #fff; }',
         scope + ' [' + tones + '] { transition-property: opacity, transform !important; }',
-        // Measure the final color even when a control needs no override in one of its states.
-        scope + ' ' + control + ', ' + scope + ' ' + control + ' ' + controlText + ' {' +
-            'transition-property: opacity, transform, translate, rotate, scale, box-shadow !important; }',
+        scope + ' a[href]:is(:hover, :focus-visible):is([' + tones + '~="fg-text"], [' + tones + '~="fg-blue"]) {' +
+            'text-decoration: underline; }',
         scope + ' :is([data-marker="search-form/logo"], a[href="/"][title^="Авито"]) svg + svg path:not([fill]) { fill: ' + paint.text + ' !important; }',
         scope + ' [data-marker="search-form/logo"] > span:not([class*="logo_compact-"]) > svg path:not([fill]), ' +
             scope + ' [data-marker="search-form/logo/postfix"] svg path:not([fill]) { fill: ' + paint.text + ' !important; }',
@@ -73,7 +70,7 @@
 
     // getComputedStyle normally returns sRGB. Let the browser convert modern CSS color spaces when needed.
     const cache = new Map();
-    const context = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+    let context;
     function rgba(value) {
         if (cache.has(value)) return cache.get(value);
         let color = null;
@@ -82,12 +79,15 @@
             color = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4] ?? 1)];
         } else if (/^#[\da-f]{6}$/i.test(value)) {
             color = [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16)).concat(1);
-        } else if (value && context && CSS.supports('color', value)) {
-            context.clearRect(0, 0, 1, 1);
-            context.fillStyle = value;
-            context.fillRect(0, 0, 1, 1);
-            const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-            color = [r, g, b, a / 255];
+        } else if (value && CSS.supports('color', value)) {
+            context ??= document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+            if (context) {
+                context.clearRect(0, 0, 1, 1);
+                context.fillStyle = value;
+                context.fillRect(0, 0, 1, 1);
+                const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+                color = [r, g, b, a / 255];
+            }
         }
         if (cache.size > 2048) cache.clear();
         cache.set(value, color);
@@ -95,9 +95,16 @@
     }
 
     const colors = Object.fromEntries(Object.entries(paint).map(([key, value]) => [key, rgba(value)]));
-    function luminance([r, g, b]) {
-        const linear = v => (v <= 10.31475 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    const luminances = new WeakMap();
+    function luminance(color) {
+        let value = luminances.get(color);
+        if (value === undefined) {
+            const [r, g, b] = color;
+            const linear = v => (v <= 10.31475 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+            value = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+            luminances.set(color, value);
+        }
+        return value;
     }
     function blend(fg, bg) {
         if (fg[3] === 1) return fg;
@@ -132,8 +139,8 @@
     }
 
     let enabled = false;
-    let frame = 0;
-    let sheetTimer = 0;
+    let idleTask = null;
+    let batchSize = 48;
     let menuId;
     let installedStyle = false;
     let states = new WeakMap();
@@ -141,16 +148,19 @@
     const walks = [];
     const filter = {acceptNode: el => el.matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT};
     const rootState = {bg: colors.page, source: '', result: colors.text};
+    const requestIdle = window.requestIdleCallback?.bind(window) || (callback => setTimeout(callback, 24));
+    const cancelIdle = window.cancelIdleCallback?.bind(window) || clearTimeout;
 
     function plan(el, parent) {
         const s = getComputedStyle(el);
         const tags = [];
         const bg = rgba(s.backgroundColor);
-        const bgTone = bg && s.backgroundImage === 'none' ? surface(bg) : null;
+        const hasBackgroundImage = s.backgroundImage !== 'none';
+        const bgTone = bg && !hasBackgroundImage ? surface(bg) : null;
         if (bgTone) tags.push('bg-' + bgTone);
         // A photograph or gradient supplies its own backdrop. Its original overlay text stays intact.
         let backdrop = parent.bg;
-        if (s.backgroundImage !== 'none') backdrop = null;
+        if (hasBackgroundImage) backdrop = null;
         else if (bgTone) backdrop = colors[bgTone];
         else if (bg && bg[3] > 0) backdrop = blend(bg, parent.bg);
         const fg = rgba(s.color);
@@ -166,13 +176,22 @@
         return tags.join(' ');
     }
 
-    function flush() {
-        frame = 0;
+    function scheduleScan() {
+        if (idleTask === null) idleTask = requestIdle(scan, {timeout: 120});
+    }
+
+    function scan(deadline) {
+        idleTask = null;
+        const available = deadline && !deadline.didTimeout ? deadline.timeRemaining() : 5;
+        const started = performance.now();
         for (const start of pending) {
             if (!start.isConnected || start.closest(skip)) continue;
             let parent = start.parentElement;
             while (parent && !pending.has(parent)) parent = parent.parentElement;
             if (parent) continue;
+            // An unfinished walk already covers insertions beyond its current node.
+            if (walks.some(walk => walk.root.contains(start) && (walk.currentNode === start ||
+                (walk.currentNode.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)))) continue;
             // A fresh scan of an ancestor also covers any unfinished work below it.
             for (let i = walks.length - 1; i >= 0; i--) {
                 if (start.contains(walks[i].root)) walks.splice(i, 1);
@@ -181,7 +200,8 @@
         }
         pending.clear();
         const nodes = [];
-        while (walks.length && nodes.length < 320) {
+        const limit = Math.max(8, Math.floor(batchSize * Math.min(1, available / 5)));
+        while (walks.length && nodes.length < limit) {
             const walk = walks[0];
             if (!walk.root.contains(walk.currentNode) || !walk.root.isConnected) {
                 walks.shift();
@@ -196,50 +216,39 @@
         const tags = nodes.map(el => plan(el, states.get(el.parentElement) || rootState));
         nodes.forEach((el, i) => {
             if (tags[i]) el.setAttribute(tones, tags[i]);
-            else el.removeAttribute(tones);
+            else if (el.hasAttribute(tones)) el.removeAttribute(tones);
         });
-        if (walks.length && !frame) frame = requestAnimationFrame(flush);
+        if (nodes.length === limit) {
+            const elapsed = Math.max(1, performance.now() - started);
+            batchSize = Math.max(12, Math.min(96, Math.floor(nodes.length * 5 / elapsed)));
+        }
+        if (walks.length || pending.size) scheduleScan();
     }
     function queue(el) {
-        if (!enabled || !(el instanceof Element)) return;
+        if (!(el instanceof Element) || el.matches(skip)) return;
         pending.add(el);
-        if (!frame) frame = requestAnimationFrame(flush);
+        scheduleScan();
     }
-    function stylesChanged() {
-        if (!enabled) return;
-        clearTimeout(sheetTimer);
-        sheetTimer = setTimeout(() => queue(document.body), 80);
-    }
-    function onLoad(event) {
-        if (event.target instanceof HTMLLinkElement && event.target.relList.contains('stylesheet')) stylesChanged();
-    }
-    function onControlState(event) {
-        let changed = null;
-        const related = event.relatedTarget;
-        for (let el = event.target.closest?.(control); el; el = el.parentElement?.closest(control)) {
-            if (related instanceof Node && el.contains(related)) break;
-            changed = el;
-        }
-        if (changed) queue(changed);
-    }
-    const controlEvents = ['pointerover', 'pointerout', 'focusin', 'focusout', 'change'];
-    const paintDeclaration = /(?:^|;)\s*(?:--[\w-]+|all|color|background[\w-]*|border[\w-]*|display|visibility|color-scheme)\s*:/i;
+
     const observer = new MutationObserver(records => {
         for (const record of records) {
-            const el = record.target;
-            if (el.nodeName === 'STYLE') { stylesChanged(); continue; }
             if (record.type === 'attributes') {
-                if (record.attributeName === 'style' && !paintDeclaration.test(record.oldValue || '') &&
-                    !paintDeclaration.test(el.getAttribute('style') || '')) continue;
-                queue(el);
-                continue;
-            }
-            for (const node of record.addedNodes) {
-                if (node.nodeName === 'STYLE') stylesChanged();
-                else queue(node);
+                if (!record.target.hidden) queue(record.target);
+            } else {
+                for (const node of record.addedNodes) queue(node);
             }
         }
     });
+
+    function startScan() {
+        if (!document.body) return;
+        // The CSS rules are already active. Only visit initial content, insertions and surfaced panels.
+        observer.observe(document.body, {
+            childList: true, subtree: true, attributes: true,
+            attributeFilter: ['hidden', 'open']
+        });
+        queue(document.body);
+    }
 
     function setTheme(on) {
         if (enabled === on) return;
@@ -247,25 +256,15 @@
         if (on) {
             if (!installedStyle) { GM_addStyle(css); installedStyle = true; }
             document.documentElement.setAttribute(active, '');
-            observer.observe(document.documentElement, {
-                childList: true, subtree: true, attributes: true, attributeOldValue: true,
-                attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-expanded', 'aria-selected', 'aria-pressed',
-                    'aria-checked', 'aria-current', 'disabled']
-            });
-            document.addEventListener('load', onLoad, true);
-            controlEvents.forEach(type => document.addEventListener(type, onControlState, true));
-            window.addEventListener('resize', stylesChanged);
-            queue(document.body || document.documentElement);
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startScan, {once: true});
+            else startScan();
         } else {
+            document.removeEventListener('DOMContentLoaded', startScan);
             observer.disconnect();
-            cancelAnimationFrame(frame);
-            frame = 0;
-            clearTimeout(sheetTimer);
+            if (idleTask !== null) cancelIdle(idleTask);
+            idleTask = null;
             pending.clear();
             walks.length = 0;
-            document.removeEventListener('load', onLoad, true);
-            controlEvents.forEach(type => document.removeEventListener(type, onControlState, true));
-            window.removeEventListener('resize', stylesChanged);
             document.documentElement.removeAttribute(active);
             document.querySelectorAll('[' + tones + ']').forEach(el => el.removeAttribute(tones));
             states = new WeakMap();
