@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.14
+// @version      1.4.15
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -83,6 +83,15 @@
     const skip = media + ', head, script, style, link, template, noscript, meta, source, input[type="color"], ' +
         '[hidden]:not([hidden="until-found"]), dialog:not([open])';
     const controlText = ':where(div, span, p, small, strong, h1, h2, h3, h4, h5, h6)';
+    const layoutSurfaces = [
+        '#app > div', '#app > div > :is(div, main)', '#app main',
+        '[data-marker="layout/header-wrapper"]', '[data-marker="search-form"]',
+        '[data-marker="item-navigation"]', '[data-marker="header-navigation"]',
+        '[class^="singlePageWrapper-"]', '[class^="singlePageWrapper-"] > [class^="theme-"]',
+        '[class^="singlePageWrapper-"] > [class^="theme-"] > :is([class^="header-"], [class^="center-"])',
+        '[elementtiming="bx.catalog.container"]', '[data-marker="search-filters"]'
+    ].join(', ');
+    const layoutLimit = 24;
     const paint = {
         page: pageColor, panel: panelColor, field: '#2a3038', raised: '#353c46',
         bluePanel: '#203749', greenPanel: '#213a30', warmPanel: '#41352a',
@@ -191,6 +200,7 @@
     }
 
     let enabled = false;
+    let layoutFrame = null;
     let idleTask = null;
     let batchSize = 48;
     let menuId;
@@ -202,6 +212,38 @@
     const rootState = {bg: colors.page, source: '', result: colors.text};
     const requestIdle = window.requestIdleCallback?.bind(window) || (callback => setTimeout(callback, 24));
     const cancelIdle = window.cancelIdleCallback?.bind(window) || clearTimeout;
+
+    function paintLayout() {
+        layoutFrame = null;
+        if (!document.body) return;
+        const nodes = [];
+        for (const el of document.body.querySelectorAll(layoutSurfaces)) {
+            if (states.has(el) || el.closest(skip)) continue;
+            nodes.push(el);
+            if (nodes.length === layoutLimit) break;
+        }
+        // Measure the shell before paint. The idle scan still handles text, borders and content.
+        for (const el of nodes) if (el.hasAttribute(tones)) el.setAttribute(tones, '');
+        const backgrounds = nodes.map(el => {
+            const style = getComputedStyle(el);
+            const background = rgba(style.backgroundColor);
+            return background && style.backgroundImage === 'none' ? surface(background) : null;
+        });
+        nodes.forEach((el, i) => {
+            if (backgrounds[i]) el.setAttribute(tones, 'bg-' + backgrounds[i]);
+            else if (el.hasAttribute(tones)) el.removeAttribute(tones);
+        });
+    }
+
+    function scheduleLayoutPaint() {
+        if (layoutFrame === null) layoutFrame = requestAnimationFrame(paintLayout);
+    }
+
+    const bodyObserver = new MutationObserver(() => {
+        if (!document.body) return;
+        bodyObserver.disconnect();
+        scheduleLayoutPaint();
+    });
 
     function plan(el, parent) {
         const s = getComputedStyle(el);
@@ -294,8 +336,10 @@
     });
 
     function startScan() {
+        bodyObserver.disconnect();
         if (!document.body) return;
-        // The CSS rules are already active. Only visit initial content, insertions and surfaced panels.
+        // Recheck the shell once after styles needed by the initial document have loaded.
+        scheduleLayoutPaint();
         observer.observe(document.body, {
             childList: true, subtree: true, attributes: true,
             attributeFilter: ['hidden', 'open']
@@ -310,11 +354,19 @@
         if (on) {
             if (!installedStyle) { GM_addStyle(css); installedStyle = true; }
             document.documentElement.setAttribute(active, '');
-            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startScan, {once: true});
-            else startScan();
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', startScan, {once: true});
+                if (document.body) scheduleLayoutPaint();
+                else bodyObserver.observe(document.documentElement, {childList: true});
+            } else {
+                startScan();
+            }
         } else {
             document.removeEventListener('DOMContentLoaded', startScan);
+            bodyObserver.disconnect();
             observer.disconnect();
+            if (layoutFrame !== null) cancelAnimationFrame(layoutFrame);
+            layoutFrame = null;
             if (idleTask !== null) cancelIdle(idleTask);
             idleTask = null;
             pending.clear();
