@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.5
+// @version      1.4.6
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -27,6 +27,9 @@
     const scope = ':root[' + active + ']';
     const media = 'svg, img, picture, video, canvas, iframe, object, embed, ymaps, [class^="ymaps-"], [class^="ymaps3--"]';
     const skip = media + ', head, script, style, link, template, noscript, meta, source, input[type="color"]';
+    const control = ':is(a[href], button, input, select, textarea, label, summary, [contenteditable="true"], ' +
+        '[role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], ' +
+        '[role="menuitemcheckbox"], [role="menuitemradio"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"])';
     const paint = {
         page: '#181b20', panel: '#20242a', field: '#2a3038', raised: '#353c46',
         bluePanel: '#203749', greenPanel: '#213a30', warmPanel: '#41352a',
@@ -48,6 +51,9 @@
         scope + ' :focus-visible { outline: 2px solid #70caff !important; outline-offset: 2px; }',
         scope + ' ::selection { background-color: #275b85; color: #fff; }',
         scope + ' [' + tones + '] { transition-property: opacity, transform !important; }',
+        // Measure the final color even when a control needs no override in one of its states.
+        scope + ' ' + control + ', ' + scope + ' ' + control + ' :where(span, p, small, strong, h1, h2, h3, h4, h5, h6) {' +
+            'transition-property: opacity, transform, translate, rotate, scale, box-shadow !important; }',
         scope + ' :is([data-marker="search-form/logo"], a[href="/"][title^="Авито"]) svg + svg path:not([fill]) { fill: ' + paint.text + ' !important; }',
         scope + ' [data-marker="search-form/logo"] > span:not([class*="logo_compact-"]) > svg path:not([fill]), ' +
             scope + ' [data-marker="search-form/logo/postfix"] svg path:not([fill]) { fill: ' + paint.text + ' !important; }',
@@ -207,8 +213,13 @@
         if (event.target instanceof HTMLLinkElement && event.target.relList.contains('stylesheet')) stylesChanged();
     }
     function onControlState(event) {
-        const el = event.target.closest?.('button, a[href], input, select, textarea, label, [role="button"], [role="option"]');
-        if (el && (!(event.relatedTarget instanceof Node) || !el.contains(event.relatedTarget))) queue(el);
+        let changed = null;
+        const related = event.relatedTarget;
+        for (let el = event.target.closest?.(control); el; el = el.parentElement?.closest(control)) {
+            if (related instanceof Node && el.contains(related)) break;
+            changed = el;
+        }
+        if (changed) queue(changed);
     }
     const controlEvents = ['pointerover', 'pointerout', 'focusin', 'focusout', 'change'];
     const paintDeclaration = /(?:^|;)\s*(?:--[\w-]+|all|color|background[\w-]*|border[\w-]*|display|visibility|color-scheme)\s*:/i;
@@ -237,7 +248,8 @@
             document.documentElement.setAttribute(active, '');
             observer.observe(document.documentElement, {
                 childList: true, subtree: true, attributes: true, attributeOldValue: true,
-                attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-expanded', 'aria-selected', 'aria-pressed', 'disabled']
+                attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-expanded', 'aria-selected', 'aria-pressed',
+                    'aria-checked', 'aria-current', 'disabled']
             });
             document.addEventListener('load', onLoad, true);
             controlEvents.forEach(type => document.addEventListener(type, onControlState, true));
