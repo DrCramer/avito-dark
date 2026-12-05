@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.11
+// @version      1.4.12
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -9,6 +9,7 @@
 // @match        https://avito.ru/*
 // @match        https://*.avito.ru/*
 // @run-at       document-start
+// @sandbox      DOM
 // @noframes
 // @grant        GM_addStyle
 // @grant        GM_getValue
@@ -22,6 +23,42 @@
     'use strict';
 
     const setting = 'avito-dark-enabled';
+    const pageColor = '#181b20';
+    const textColor = '#edf0f4';
+    const pageCss = `
+        :root { color-scheme: dark !important; color: ${textColor} !important; }
+        :root, :root body, :root body > #app {
+            background-color: ${pageColor} !important;
+        }
+        :root body { color: ${textColor} !important; }
+    `;
+    let pageSheet;
+    let pageStyle;
+
+    function setPageColors(on) {
+        if (pageSheet) {
+            pageSheet.disabled = !on;
+        } else if (on && !pageStyle && 'adoptedStyleSheets' in document) {
+            // This can paint the viewport even before the parser creates <html>.
+            try {
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync(pageCss);
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+                pageSheet = sheet;
+            } catch {
+                // Some userscript sandboxes cannot adopt a stylesheet into the page.
+            }
+        }
+        if (pageSheet) return;
+        if (on && document.documentElement) pageStyle ??= GM_addStyle(pageCss);
+        if (!on && pageStyle) {
+            pageStyle.remove();
+            pageStyle = undefined;
+        }
+    }
+
+    setPageColors(GM_getValue(setting, true) !== false);
+
     const active = 'data-avito-night';
     const tones = 'data-avito-night-tones';
     const scope = ':root[' + active + ']';
@@ -30,10 +67,10 @@
         '[hidden]:not([hidden="until-found"]), dialog:not([open])';
     const controlText = ':where(div, span, p, small, strong, h1, h2, h3, h4, h5, h6)';
     const paint = {
-        page: '#181b20', panel: '#20242a', field: '#2a3038', raised: '#353c46',
+        page: pageColor, panel: '#20242a', field: '#2a3038', raised: '#353c46',
         bluePanel: '#203749', greenPanel: '#213a30', warmPanel: '#41352a',
         purplePanel: '#343048', redPanel: '#432c35',
-        text: '#edf0f4', muted: '#b4beca', ink: '#101418', white: '#ffffff', black: '#000000',
+        text: textColor, muted: '#b4beca', ink: '#101418', white: '#ffffff', black: '#000000',
         blue: '#81caff', green: '#89d9ac', warm: '#f5c48c', purple: '#c6b1ff', red: '#ffa9ae',
         line: '#47525f'
     };
@@ -43,9 +80,7 @@
     const rule = (tag, property, key) =>
         scope + ' [' + tones + '~="' + tag + '"] { ' + property + ': ' + paint[key] + ' !important; }';
     const css = [
-        scope + ' { color-scheme: dark !important; background-color: ' + paint.page + ' !important; color: ' + paint.text + ' !important; }',
         scope + ' { scrollbar-color: #687889 ' + paint.panel + ' !important; }',
-        scope + ' body { background-color: ' + paint.page + ' !important; color: ' + paint.text + ' !important; }',
         scope + ' :is(input,textarea)::placeholder { color: #a6b3c1 !important; opacity: 1; }',
         scope + ' :focus-visible { outline: 2px solid #70caff !important; outline-offset: 2px; }',
         scope + ' ::selection { background-color: #275b85; color: #fff; }',
@@ -252,6 +287,7 @@
     }
 
     function setTheme(on) {
+        setPageColors(on);
         if (enabled === on) return;
         enabled = on;
         if (on) {
