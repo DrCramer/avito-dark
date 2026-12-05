@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.16
+// @version      1.4.17
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -25,6 +25,7 @@
     const setting = 'avito-dark-enabled';
     const pageColor = '#181b20';
     const panelColor = '#20242a';
+    const fieldColor = '#2a3038';
     const textColor = '#edf0f4';
     const pageCss = `
         :root { color-scheme: dark !important; color: ${textColor} !important; }
@@ -49,6 +50,11 @@
         }
         :root [style*="--route-fallback-loader-offset:"] > span > svg [fill]:not([fill="none"]) {
             fill: ${textColor} !important;
+        }
+        :root [data-marker$="/skeleton"] {
+            --theme-semantics-components-skeleton-start: ${fieldColor} !important;
+            background-color: ${fieldColor} !important;
+            animation: none !important;
         }
     `;
     let pageSheet;
@@ -106,7 +112,7 @@
     ].join(', ');
     const layoutLimit = 24;
     const paint = {
-        page: pageColor, panel: panelColor, field: '#2a3038', raised: '#353c46',
+        page: pageColor, panel: panelColor, field: fieldColor, raised: '#353c46',
         bluePanel: '#203749', greenPanel: '#213a30', warmPanel: '#41352a',
         purplePanel: '#343048', redPanel: '#432c35',
         text: textColor, muted: '#b4beca', ink: '#101418', white: '#ffffff', black: '#000000',
@@ -403,15 +409,16 @@
         :root[data-avito-night]:has([data-marker="item-view/title-info"]) {
 
             /* Эти поверхности появляются до того, как фоновый обход назначит им тона. */
+            & #app div:has(.js-item-view-title-info),
             & :is(.js-item-view-title-info, .js-item-view-title-info > div, .js-item-view-main,
                 .js-item-view-main > div, [data-marker="item-view/title-info"],
-                [data-marker="item-view/item-price/container"], [data-marker="item-view/item-price/container"] > div:first-child,
+                [data-marker="item-view/item-price-container"], [data-marker="item-view/item-price-container"] > div:first-child,
                 [data-marker="header-navigation"] + div:has(> #bx_search)) {
                 background-color: ${paint.page} !important;
                 transition-property: opacity, transform !important;
             }
             & :is([data-marker="item-view/title-info"], [data-marker="item-view/item-price"],
-                [data-marker="item-view/item-price/container"] :is([itemprop="price"], [data-marker="item-view/item-price"])) {
+                #bx_item-price-value, [data-marker="stocks-info"]) {
                 color: ${paint.text} !important;
             }
 
@@ -511,7 +518,8 @@
                     background-color: ${paint.field} !important;
                     transition-property: opacity, transform !important;
                 }
-                & > div > div :is(h2, h3, p) {
+                & > div > div :is(h2, h3, p),
+                & [role="heading"] {
                     color: ${paint.text} !important;
                 }
                 & label > input[type="radio"] + span {
