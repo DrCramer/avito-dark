@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.12
+// @version      1.4.13
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -24,6 +24,7 @@
 
     const setting = 'avito-dark-enabled';
     const pageColor = '#181b20';
+    const panelColor = '#20242a';
     const textColor = '#edf0f4';
     const pageCss = `
         :root { color-scheme: dark !important; color: ${textColor} !important; }
@@ -31,6 +32,11 @@
             background-color: ${pageColor} !important;
         }
         :root body { color: ${textColor} !important; }
+        /* The navbar is rendered before the rest of the site has finished loading. */
+        :root [data-marker="header/navbar"] {
+            background-color: ${panelColor} !important;
+            color: ${textColor} !important;
+        }
     `;
     let pageSheet;
     let pageStyle;
@@ -67,7 +73,7 @@
         '[hidden]:not([hidden="until-found"]), dialog:not([open])';
     const controlText = ':where(div, span, p, small, strong, h1, h2, h3, h4, h5, h6)';
     const paint = {
-        page: pageColor, panel: '#20242a', field: '#2a3038', raised: '#353c46',
+        page: pageColor, panel: panelColor, field: '#2a3038', raised: '#353c46',
         bluePanel: '#203749', greenPanel: '#213a30', warmPanel: '#41352a',
         purplePanel: '#343048', redPanel: '#432c35',
         text: textColor, muted: '#b4beca', ink: '#101418', white: '#ffffff', black: '#000000',
