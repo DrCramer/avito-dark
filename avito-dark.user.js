@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.8
+// @version      1.4.9
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -233,7 +233,8 @@
     const observer = new MutationObserver(records => {
         for (const record of records) {
             if (record.type === 'attributes') {
-                if (!record.target.hidden) queue(record.target);
+                const el = record.target;
+                if (!el.hidden && (record.attributeName !== 'open' || el.hasAttribute('open'))) queue(el);
             } else {
                 for (const node of record.addedNodes) queue(node);
             }
@@ -527,6 +528,11 @@
 
     const accountCss = `
         @layer avitoNightAccount {
+            ${scope} messenger-mfe-minimessenger msgr-reset[class*="messenger-mini-mode-app-layout"] {
+                background-color: ${paint.panel} !important;
+                color: ${paint.text} !important;
+            }
+
             ${scope}:has(.js-sidebar-menu-list-item-link) {
                 & a.js-sidebar-menu-list-item-link[href]:not([aria-current="page"]) {
                     color: ${paint.blue} !important;
@@ -557,6 +563,20 @@
 
     const catalogCss = `
         @layer avitoNightCatalog {
+            ${scope} [class~="elementtiming-bx.catalog.container"] {
+                background-color: ${paint.panel} !important;
+            }
+
+            ${scope} [data-marker="promo-widget"] [class*="root_preset_warmGray-"] {
+                & > [class*="background_color-"] {
+                    background-color: ${paint.field} !important;
+                }
+
+                & > [class^="content-"] :where(h2, h3, h4, p) {
+                    color: ${paint.text} !important;
+                }
+            }
+
             ${scope} [data-marker="more-popup"]:has([data-rubricator-scrollable]) {
                 & [role="region"] > div:has([data-rubricator-scrollable]) {
                     background-color: ${paint.panel} !important;
