@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.15
+// @version      1.4.16
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -36,6 +36,19 @@
         :root [data-marker="header/navbar"] {
             background-color: ${panelColor} !important;
             color: ${textColor} !important;
+        }
+        :root [data-marker="header/username-button"] > [role="button"] {
+            background-color: ${panelColor} !important;
+        }
+        :root [data-marker="header/menu-profile"] > div:has(a[href]),
+        :root [data-marker="header/menu-profile"] > div > div:has(a[href="/profile"]) {
+            background-color: ${panelColor} !important;
+        }
+        :root [style*="--route-fallback-loader-offset:"] > span > svg [stroke]:not([stroke="none"]) {
+            stroke: ${textColor} !important;
+        }
+        :root [style*="--route-fallback-loader-offset:"] > span > svg [fill]:not([fill="none"]) {
+            fill: ${textColor} !important;
         }
     `;
     let pageSheet;
@@ -389,6 +402,19 @@
     @layer avitoNightListing {
         :root[data-avito-night]:has([data-marker="item-view/title-info"]) {
 
+            /* Эти поверхности появляются до того, как фоновый обход назначит им тона. */
+            & :is(.js-item-view-title-info, .js-item-view-title-info > div, .js-item-view-main,
+                .js-item-view-main > div, [data-marker="item-view/title-info"],
+                [data-marker="item-view/item-price/container"], [data-marker="item-view/item-price/container"] > div:first-child,
+                [data-marker="header-navigation"] + div:has(> #bx_search)) {
+                background-color: ${paint.page} !important;
+                transition-property: opacity, transform !important;
+            }
+            & :is([data-marker="item-view/title-info"], [data-marker="item-view/item-price"],
+                [data-marker="item-view/item-price/container"] :is([itemprop="price"], [data-marker="item-view/item-price"])) {
+                color: ${paint.text} !important;
+            }
+
             /* Единый фон за колонками, характеристиками и описанием. */
             & :is(main, article, section, aside, div)[data-avito-night-tones~="bg-panel"]:has(
                 [data-marker="item-view/title-info"], [data-marker="item-view/main-gallery"],
@@ -409,6 +435,7 @@
             & #gallery-slider,
             & #gallery-slider :is(button:has(img), span[style*="--aspect-ratio"]),
             & #gallery-slider :is(div,li)[data-avito-night-tones~="bg-panel"]:has(img),
+            & [data-marker="item-view/main-gallery"] [role="option"] button,
             & [data-marker="item-view/main-gallery"]:not(:has(#gallery-slider))
                 button:has(img):not([role="option"] *) {
                 background-color: #29313b !important;
@@ -480,6 +507,13 @@
 
             /* Переключатель срока, шкала будущих платежей и значок справки. */
             & [data-marker="installments-promoblock"] {
+                & > div > div:first-child:empty {
+                    background-color: ${paint.field} !important;
+                    transition-property: opacity, transform !important;
+                }
+                & > div > div :is(h2, h3, p) {
+                    color: ${paint.text} !important;
+                }
                 & label > input[type="radio"] + span {
                     background-color: #3a434f !important;
                     transition-property: opacity, transform !important;
@@ -668,6 +702,13 @@
 
     const catalogCss = `
         @layer avitoNightCatalog {
+            /* Авито показывает светлую фоновую графику в пустых блоках загрузки. */
+            ${scope} :is(${catalogSidebar}, [class^="singlePageWrapper-"])
+                div[class^="root-"][class*=" loading-"]:empty {
+                filter: brightness(.28) !important;
+                animation: none !important;
+            }
+
             ${scope} [class^="singlePageWrapper-"] > [class^="theme-"] > :is([class^="header-"], [class^="center-"]),
             ${scope} [class^="singlePageWrapper-"] :is([class^="topPanel-"], [class*=" serpNavigationWrapper-"]),
             ${scope} :is([class*=" searchDesign2023-"], [elementtiming="bx.catalog.container"]) {
@@ -757,11 +798,6 @@
                     color: ${paint.blue} !important;
                 }
                 & a[href]:is(:hover, :focus-visible) { text-decoration: underline; }
-
-                /* Авито рисует заглушку фильтров фоновой графикой пустого блока. */
-                & div[class^="root-"][class*=" loading-"]:empty {
-                    filter: brightness(.28);
-                }
 
                 & :is(select, ${filterInput}, ${filterField}, [role="combobox"][data-marker],
                     [data-marker="geoFilters/select"], [data-marker="minimap-banner"]) {
