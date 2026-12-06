@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.19
+// @version      1.4.20
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -51,7 +51,8 @@
         :root [style*="--route-fallback-loader-offset:"] > span > svg [fill]:not([fill="none"]) {
             fill: ${textColor} !important;
         }
-        :root [data-marker$="/skeleton"] {
+        /* Общий класс заливки Kitty Skeleton нужен для заглушек без data-marker. */
+        :root :is([data-marker$="/skeleton"], .edd2186806a9484c) {
             --theme-semantics-components-skeleton-start: ${fieldColor} !important;
             background-color: ${fieldColor} !important;
             animation: none !important;
@@ -420,6 +421,49 @@
             & :is([data-marker="item-view/title-info"], [data-marker="item-view/item-price"],
                 #bx_item-price-value, [data-marker="stocks-info"]) {
                 color: ${paint.text} !important;
+            }
+
+            /* Нейтральный текст и фон элементов, видимых до применения тонов. */
+            & :is([data-marker="item-view/item-price-container"],
+                [data-marker="item-view/item-view-contacts"], [data-marker="installments-promoblock"],
+                [data-marker="item-view/seller-info"], [data-marker="item-view/item-params"]) {
+                --theme-semantics-text-primary: ${paint.text} !important;
+                --theme-semantics-text-secondary: ${paint.muted} !important;
+                --theme-semantics-components-link-noAccent: ${paint.text} !important;
+            }
+            & :is([data-marker="delivery-item-condition-price-postfix"],
+                [data-marker="item-popularity"] [role="presentation"],
+                [data-marker="seller-info/label"]) {
+                color: ${paint.text} !important;
+            }
+            & [data-marker="item-description/cashback-badge"] {
+                --badge-bg: ${paint.bluePanel} !important;
+                --badge-text-color: ${paint.text} !important;
+                --badge-icon-color: ${paint.blue} !important;
+            }
+
+            /* Сохраняем цветные промоплашки и переоформляем нейтральные, включая «Авито Гарантию». */
+            & :is([data-marker="badge-2563"], [data-marker^="badge-"][style*="--badge-bgcolor:#f2f1f0" i]) {
+                --badge-bgcolor: ${paint.field} !important;
+                --badge-hover-bgcolor: ${paint.raised} !important;
+                --badge-font-color: ${paint.text} !important;
+                transition-property: opacity, transform !important;
+            }
+
+            & :is(label[data-marker^="multi-item-chips/option"] > input[type="radio"] + span,
+                [data-marker="item-view/seller-info"] button[data-marker^="badgeBar/option/"]) {
+                background-color: ${paint.field} !important;
+                color: ${paint.text} !important;
+                transition-property: opacity, transform !important;
+            }
+            & :is(label[data-marker^="multi-item-chips/option"] > input[type="radio"]:enabled + span,
+                [data-marker="item-view/seller-info"] button[data-marker^="badgeBar/option/"]:enabled):hover {
+                background-color: ${paint.raised} !important;
+            }
+            & label[data-marker^="multi-item-chips/option"] > input[type="radio"] {
+                &:disabled + span { color: ${paint.muted} !important; }
+                &:checked + span { border-color: ${paint.blue} !important; }
+                &:focus-visible + span { outline: 2px solid ${paint.blue}; outline-offset: 2px; }
             }
 
             /* Единый фон за колонками, характеристиками и описанием. */
