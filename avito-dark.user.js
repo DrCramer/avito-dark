@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.32
+// @version      1.4.33
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -416,14 +416,50 @@
         const watchedMaps = new WeakSet();
         const watchedApis = new WeakSet();
 
+        function hideGroundWhenReady(map, layer, ground) {
+            const probe = new Image();
+
+            function checkCenterTile() {
+                const zoom = Math.round(map.getZoom());
+                const center = map.container.getSize().map(size => size / 2);
+                const tile = layer.clientPixelsToNumber(center, zoom);
+                const url = layer.getTileUrl(tile, zoom);
+                if (url && url !== probe.src) probe.src = url;
+            }
+
+            function hideGround() {
+                // The SDK also counts transparent error placeholders as ready.
+                const {readyTileNumber, totalTileNumber} = layer.getTileStatus();
+                if (!totalTileNumber || readyTileNumber !== totalTileNumber) return;
+                if (!probe.naturalWidth) {
+                    if (probe.complete) checkCenterTile();
+                    return;
+                }
+                ground.setAttribute('data-avito-night-native-map', '');
+                layer.events.remove('tileloadchange', hideGround);
+            }
+
+            probe.onload = probe.onerror = hideGround;
+            layer.events.add('tileloadchange', hideGround);
+            checkCenterTile();
+
+            return () => {
+                probe.onload = probe.onerror = null;
+                layer.events.remove('tileloadchange', hideGround);
+                ground.removeAttribute('data-avito-night-native-map');
+            };
+        }
+
         function watchMap(api, map, container) {
             let pane;
             let layer;
+            let restoreGround;
 
             function removeLayer() {
+                restoreGround?.();
                 if (layer) map.layers.remove(layer);
                 if (pane) map.panes.remove(pane);
-                layer = pane = undefined;
+                restoreGround = layer = pane = undefined;
             }
 
             function apply() {
@@ -445,11 +481,12 @@
                         pane,
                         projection: api.projection.wgs84Mercator,
                         tileTransparent: false,
-                        // Failed tiles leave the filtered ground pane visible through this transparent pixel.
+                        // Missing tiles leave the dark map background visible.
                         notFoundTile: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
                     });
                     map.layers.add(darkLayer);
                     layer = darkLayer;
+                    restoreGround = hideGroundWhenReady(map, layer, ground.getElement());
                 } catch {
                     removeLayer();
                 }
@@ -464,6 +501,7 @@
             });
             const theme = new MutationObserver(apply);
             map.events.add('destroy', () => {
+                restoreGround?.();
                 viewport.disconnect();
                 theme.disconnect();
             });
@@ -662,6 +700,9 @@
             /* Яндекс Карты 2.1: плитки находятся в отдельном слое под метками и кнопками. */
             & [data-marker="item-map-wrapper"] [data-marker="map-full"] ymaps[class*="-ground-pane"] {
                 filter: invert(1) hue-rotate(180deg) saturate(.72) contrast(.82) brightness(1.16);
+            }
+            & [data-marker="item-map-wrapper"] [data-marker="map-full"] ymaps[data-avito-night-native-map] {
+                opacity: 0 !important;
             }
             & [data-marker="item-map-wrapper"] [data-marker="map-full"] ymaps[class*="-map-bg"] {
                 background: #2b364a !important;
