@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.29
+// @version      1.4.31
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -11,6 +11,7 @@
 // @run-at       document-start
 // @sandbox      DOM
 // @noframes
+// @grant        GM_addElement
 // @grant        GM_addStyle
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -405,6 +406,118 @@
             refresh(next);
         });
     }
+
+    // The map API lives in the page world. Keep the early theme styles in the DOM sandbox.
+    function installDarkMapTiles(themeAttribute) {
+        const mapSelector = '[data-marker="item-map-wrapper"] [data-marker="map-full"]';
+        const paneName = 'avito-night-map-tiles';
+        const tileTemplate = 'https://core-renderer-tiles.maps.yandex.net/tiles?l=map&theme=dark&scale=1&%c&%l';
+        const apiUrl = /^https:\/\/(?:enterprise\.)?api-maps\.yandex\.ru\/2\.1(?:[./?]|$)/;
+        const watchedMaps = new WeakSet();
+        const watchedApis = new WeakSet();
+
+        function watchMap(api, map, container) {
+            let pane;
+            let layer;
+
+            function removeLayer() {
+                if (layer) map.layers.remove(layer);
+                if (pane) map.panes.remove(pane);
+                layer = pane = undefined;
+            }
+
+            function apply() {
+                try {
+                    if (!document.documentElement.hasAttribute(themeAttribute) || map.getType() !== 'yandex#map') {
+                        removeLayer();
+                        return;
+                    }
+                    if (layer) return;
+
+                    const ground = map.panes.get('ground');
+                    const areas = map.panes.get('areas');
+                    const zIndex = ground.getZIndex() + 1;
+                    if (zIndex >= areas.getZIndex()) return;
+                    pane = new api.pane.MovablePane(map, {zIndex, css: {pointerEvents: 'none'}});
+                    map.panes.append(paneName, pane);
+                    // Keep the filtered ground pane available while tiles load or if a tile is unavailable.
+                    const darkLayer = new api.Layer(tileTemplate, {
+                        pane,
+                        projection: api.projection.wgs84Mercator,
+                        tileTransparent: true
+                    });
+                    map.layers.add(darkLayer);
+                    layer = darkLayer;
+                } catch {
+                    removeLayer();
+                }
+            }
+
+            const viewport = new IntersectionObserver(([entry]) => {
+                if (!entry.isIntersecting) return;
+                viewport.disconnect();
+                theme.observe(document.documentElement, {attributes: true, attributeFilter: [themeAttribute]});
+                map.events.add('typechange', apply);
+                apply();
+            });
+            const theme = new MutationObserver(apply);
+            map.events.add('destroy', () => {
+                viewport.disconnect();
+                theme.disconnect();
+            });
+            viewport.observe(container);
+        }
+
+        function captureMaps(api) {
+            if (!api?.ready || watchedApis.has(api)) return;
+            watchedApis.add(api);
+            document.removeEventListener('load', onMapScriptLoad, true);
+
+            function watchRendering() {
+                if (!api.Map || !api.Layer || !api.pane?.MovablePane || !api.projection?.wgs84Mercator) return;
+                const prototype = api.Map.prototype;
+                const getGlobalPixelCenter = prototype.getGlobalPixelCenter;
+                if (typeof getGlobalPixelCenter !== 'function') return;
+
+                // This method is used to lay out tiles on existing maps as well as on new ones.
+                Reflect.set(prototype, 'getGlobalPixelCenter', function (...args) {
+                    const center = Reflect.apply(getGlobalPixelCenter, this, args);
+                    if (!watchedMaps.has(this)) {
+                        const container = this.container?.getParentElement?.();
+                        if (container?.closest?.(mapSelector)) {
+                            watchedMaps.add(this);
+                            queueMicrotask(() => {
+                                if (!container.isConnected) {
+                                    watchedMaps.delete(this);
+                                    return;
+                                }
+                                try { watchMap(api, this, container); } catch { /* Keep the fallback map. */ }
+                            });
+                        }
+                    }
+                    return center;
+                });
+            }
+
+            if (api.Map) watchRendering();
+            else api.ready(watchRendering);
+        }
+
+        function captureMapScript(script) {
+            if (!(script instanceof HTMLScriptElement) || !apiUrl.test(script.src)) return;
+            const namespace = new URL(script.src).searchParams.get('ns') ?? 'ymaps';
+            captureMaps(window[namespace]);
+        }
+
+        function onMapScriptLoad(event) {
+            captureMapScript(event.target);
+        }
+
+        document.addEventListener('load', onMapScriptLoad, true);
+        captureMaps(window.ymaps);
+        for (const script of document.scripts) captureMapScript(script);
+    }
+
     const listingCss = `
     @layer avitoNightListing {
         :root[data-avito-night]:has([data-marker="item-view/title-info"]) {
@@ -1061,6 +1174,18 @@
         GM_addValueChangeListener(setting, (_key, _old, value, remote) => {
             if (remote) refresh(value);
         });
+        installMapBridge();
+    }
+
+    function installMapBridge() {
+        if (!/_\d+\/?$/.test(location.pathname)) {
+            window.navigation?.addEventListener('navigatesuccess', installMapBridge);
+            return;
+        }
+        window.navigation?.removeEventListener('navigatesuccess', installMapBridge);
+        GM_addElement(document.head || document.documentElement, 'script', {
+            textContent: `(${installDarkMapTiles})(${JSON.stringify(active)})`
+        })?.remove();
     }
     if (document.documentElement) init();
     else {
