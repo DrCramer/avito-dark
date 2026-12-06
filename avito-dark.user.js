@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.28
+// @version      1.4.29
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -436,6 +436,27 @@
                 [data-marker="seller-info/label"]) {
                 color: ${paint.text} !important;
             }
+
+            /* Нейтральные подписи уже есть в серверной разметке объявления. */
+            & [data-marker="safedeal-item-card"] :is(p, p > span, p del),
+            & [data-marker="item-gallery/fmp-flag"] [style*="--module-spacer-column-gap:"] > div > span,
+            & [data-marker="item-view/seller-info"] :is(p, .seller-info-rating > span) {
+                color: ${paint.muted} !important;
+                transition-property: opacity, transform !important;
+            }
+
+            & [data-marker="item-view/campaign"],
+            & [data-marker="item-view/seller-info"] :is([data-marker="rating-caption/rating"], a[href]:not([data-marker])) {
+                &, & span {
+                    color: ${paint.text} !important;
+                    transition-property: opacity, transform !important;
+                }
+
+                &:is(:hover, :focus-visible) {
+                    &, & span { color: ${paint.blue} !important; }
+                }
+            }
+
             & [data-marker="item-description/cashback-badge"] {
                 --badge-bg: ${paint.bluePanel} !important;
                 --badge-text-color: ${paint.text} !important;
