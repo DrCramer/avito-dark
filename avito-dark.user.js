@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.24
+// @version      1.4.25
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -920,6 +920,7 @@
                 }
             }
 
+            ${lettering('[data-marker="breadcrumbs"]', paint.muted)}
             ${lettering('[data-marker="filters/localPriority/localPriority"], [data-marker="sort/title"], [data-marker="subscribe-search/save"]', paint.text)}
             ${scope} input[data-marker="filters/localPriority/toggle"] + div {
                 background-color: ${paint.field} !important;
@@ -944,6 +945,23 @@
                 & :is([data-marker="item-location"], [data-marker="seller-rating/score"],
                     [data-marker="seller-info/summary"], [data-marker="seller-info/score"]) {
                     &, & span { color: ${paint.text} !important; }
+                }
+
+                /* В серверной разметке имя продавца без data-marker получает чёрный цвет inline. */
+                & :is([data-marker="seller-info/name"], [class^="sellerInfo-"] > [class^="userInfoStep-"]) a {
+                    &, & :is(p, span) {
+                        color: ${paint.text} !important;
+                        transition-property: opacity, transform !important;
+                    }
+                    &:is(:hover, :focus-visible) {
+                        &, & :is(p, span) { color: ${paint.blue} !important; }
+                    }
+                }
+
+                & [class^="bottomBlock-"] :is(p[style*="--module-max-lines-size:"], span[class^="noAccent-"]),
+                & [class^="listMiddleBlock-"] > [class^="ivaItemRedesign-"] > [class*=" rootRedesign-"] > p {
+                    color: ${paint.muted} !important;
+                    transition-property: opacity, transform !important;
                 }
 
                 /* Плашки используют разные светлые заливки до и после загрузки данных. */
