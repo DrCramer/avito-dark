@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.20
+// @version      1.4.21
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -915,7 +915,39 @@
                 }
             }
 
+            ${scope} [data-marker="filters/localPriority/localPriority"] :where(div, span) {
+                color: ${paint.text} !important;
+            }
+            ${scope} input[data-marker="filters/localPriority/toggle"] + div {
+                background-color: ${paint.field} !important;
+                transition-property: opacity, transform !important;
+
+                & > span {
+                    background-color: ${paint.muted} !important;
+                    transition-property: transform !important;
+                }
+            }
+            ${scope} input[data-marker="filters/localPriority/toggle"]:checked + div {
+                background-color: #245578 !important;
+
+                & > span { background-color: ${paint.text} !important; }
+            }
+            ${scope} input[data-marker="filters/localPriority/toggle"]:focus-visible + div {
+                outline: 2px solid ${paint.blue};
+                outline-offset: 2px;
+            }
+
             ${scope} [data-marker="item"] {
+                /* Светлые плашки продавца и рассрочки заданы встроенными цветами. */
+                & [data-marker^="badge-title-"][style*="background-color:#ccecff" i] {
+                    background-color: ${paint.bluePanel} !important;
+                    color: ${paint.text} !important;
+                }
+                & [data-marker^="iva-item/"]:has(> [class^="paint-"][style*="background-color:#f8faf8" i]) {
+                    & > [class^="paint-"] { background-color: ${paint.field} !important; }
+                    & > [class^="content-"] { color: ${paint.text} !important; }
+                }
+
                 /* Выделение продвижения отрисовано отдельно от текста цены. */
                 & div:has(> [class^="yellowHighlight-"]) {
                     --avito-catalog-price-ink: ${paint.ink};
