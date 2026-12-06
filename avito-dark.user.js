@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.25
+// @version      1.4.26
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -745,6 +745,8 @@
                 background-color: ${paint.panel} !important;
                 color: ${paint.text} !important;
             }
+
+            ${lettering('[data-marker="mini-messenger"] :is([data-marker="unreadCounter/title"], [elementtiming="msg.mini.header"])', paint.text)}
 
             ${scope}:has(.js-sidebar-menu-list-item-link) {
                 & a.js-sidebar-menu-list-item-link[href]:not([aria-current="page"]) {
