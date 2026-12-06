@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.31
+// @version      1.4.32
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -440,11 +440,13 @@
                     if (zIndex >= areas.getZIndex()) return;
                     pane = new api.pane.MovablePane(map, {zIndex, css: {pointerEvents: 'none'}});
                     map.panes.append(paneName, pane);
-                    // Keep the filtered ground pane available while tiles load or if a tile is unavailable.
+                    // Opaque tiles let the SDK reuse dark tiles from the previous zoom until replacements arrive.
                     const darkLayer = new api.Layer(tileTemplate, {
                         pane,
                         projection: api.projection.wgs84Mercator,
-                        tileTransparent: true
+                        tileTransparent: false,
+                        // Failed tiles leave the filtered ground pane visible through this transparent pixel.
+                        notFoundTile: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
                     });
                     map.layers.add(darkLayer);
                     layer = darkLayer;
@@ -660,6 +662,9 @@
             /* Яндекс Карты 2.1: плитки находятся в отдельном слое под метками и кнопками. */
             & [data-marker="item-map-wrapper"] [data-marker="map-full"] ymaps[class*="-ground-pane"] {
                 filter: invert(1) hue-rotate(180deg) saturate(.72) contrast(.82) brightness(1.16);
+            }
+            & [data-marker="item-map-wrapper"] [data-marker="map-full"] ymaps[class*="-map-bg"] {
+                background: #2b364a !important;
             }
 
             /* Псевдоэлементы используют эти цвета для фона и разделителя на всю ширину окна. */
