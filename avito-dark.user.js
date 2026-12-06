@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.22
+// @version      1.4.23
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -785,9 +785,13 @@
 
             ${scope} [class^="singlePageWrapper-"] > [class^="theme-"] > :is([class^="header-"], [class^="center-"]),
             ${scope} [class^="singlePageWrapper-"] :is([class^="topPanel-"], [class*=" serpNavigationWrapper-"]),
-            ${scope} :is([class*=" searchDesign2023-"], [elementtiming="bx.catalog.container"]) {
+            ${scope} :is([class*=" searchDesign2023-"], [elementtiming="bx.catalog.container"], #bx_recommendations) {
                 background-color: ${paint.panel} !important;
                 color: ${paint.text} !important;
+            }
+
+            ${scope} img[data-marker="category-widget/image"][class*="img_placeholder-"] {
+                background-color: ${paint.field} !important;
             }
 
             ${scope} [class^="singlePageWrapper-"] h1 {
@@ -935,7 +939,7 @@
                 outline-offset: 2px;
             }
 
-            ${scope} [data-marker="item"] {
+            ${scope} :is([data-marker="item"], #bx_recommendations) {
                 & :is([data-marker="item-location"], [data-marker="seller-rating/score"],
                     [data-marker="seller-info/summary"], [data-marker="seller-info/score"]) {
                     &, & span { color: ${paint.text} !important; }
