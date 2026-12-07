@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.4.33
+// @version      1.5.0
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -98,305 +98,22 @@
     setPageColors(GM_getValue(setting, true) !== false);
 
     const active = 'data-avito-night';
-    const tones = 'data-avito-night-tones';
     const scope = ':root[' + active + ']';
-    const media = 'svg, img, picture, video, canvas, iframe, object, embed, ymaps, [class^="ymaps-"], [class^="ymaps3--"]';
-    const skip = media + ', head, script, style, link, template, noscript, meta, source, input[type="color"], ' +
-        '[hidden]:not([hidden="until-found"]), dialog:not([open])';
     const controlText = ':where(div, span, p, small, strong, h1, h2, h3, h4, h5, h6)';
-    const layoutSurfaces = [
-        '#app > div', '#app > div > :is(div, main)', '#app main',
-        '[data-marker="layout/header-wrapper"]', '[data-marker="search-form"]',
-        '[data-marker="item-navigation"]', '[data-marker="header-navigation"]',
-        '[class^="singlePageWrapper-"]', '[class^="singlePageWrapper-"] > [class^="theme-"]',
-        '[class^="singlePageWrapper-"] > [class^="theme-"] > :is([class^="header-"], [class^="center-"])',
-        '[elementtiming="bx.catalog.container"]', '[data-marker="search-filters"]'
-    ].join(', ');
-    const layoutLimit = 24;
     const paint = {
         page: pageColor, panel: panelColor, field: fieldColor, raised: '#353c46',
-        bluePanel: '#203749', greenPanel: '#213a30', warmPanel: '#41352a',
-        purplePanel: '#343048', redPanel: '#432c35',
-        text: textColor, muted: '#b4beca', ink: '#101418', white: '#ffffff', black: '#000000',
-        blue: '#81caff', green: '#89d9ac', warm: '#f5c48c', purple: '#c6b1ff', red: '#ffa9ae',
-        line: '#47525f'
+        bluePanel: '#203749', greenPanel: '#213a30',
+        text: textColor, muted: '#b4beca', ink: '#101418', blue: '#81caff', line: '#47525f'
     };
-    const sides = ['Top', 'Right', 'Bottom', 'Left'];
-    const surfaceKeys = ['panel', 'field', 'raised', 'bluePanel', 'greenPanel', 'warmPanel', 'purplePanel', 'redPanel'];
-    const textKeys = ['text', 'muted', 'ink', 'white', 'black', 'blue', 'green', 'warm', 'purple', 'red'];
-    const rule = (tag, property, key) =>
-        scope + ' [' + tones + '~="' + tag + '"] { ' + property + ': ' + paint[key] + ' !important; }';
-    const css = [
-        scope + ' { scrollbar-color: #687889 ' + paint.panel + ' !important; }',
-        scope + ' :is(input,textarea)::placeholder { color: #a6b3c1 !important; opacity: 1; }',
-        scope + ' :focus-visible { outline: 2px solid #70caff !important; outline-offset: 2px; }',
-        scope + ' ::selection { background-color: #275b85; color: #fff; }',
-        scope + ' [' + tones + '] { transition-property: opacity, transform !important; }',
-        scope + ' a[href]:is(:hover, :focus-visible):is([' + tones + '~="fg-text"], [' + tones + '~="fg-blue"]) {' +
-            'text-decoration: underline; }',
-        scope + ' :is([data-marker="search-form/logo"], a[href="/"][title^="Авито"]) svg + svg path:not([fill]) { fill: ' + paint.text + ' !important; }',
-        scope + ' [data-marker="search-form/logo"] > span:not([class*="logo_compact-"]) > svg path:not([fill]), ' +
-            scope + ' [data-marker="search-form/logo/postfix"] svg path:not([fill]) { fill: ' + paint.text + ' !important; }',
-        scope + ' dialog::backdrop { background-color: rgb(8 12 18 / 70%); }',
-        scope + ' [style*="--semantics-components-messenger-bubble-incoming:"] {' +
-            '--semantics-components-messenger-bubble-incoming: #2c323a !important;' +
-            '--semantics-components-messenger-bubble-incomingPressed: #37404a !important;' +
-            '--semantics-components-messenger-bubble-sent: #21415a !important;' +
-            '--semantics-components-messenger-bubble-sentPressed: #2a506c !important;' +
-            '--semantics-components-messenger-bubble-platform: #243c31 !important;' +
-            '--semantics-components-messenger-bubble-platformPressed: #314b3e !important; }',
-        ...surfaceKeys.map(key => rule('bg-' + key, 'background-color', key)),
-        ...textKeys.map(key => rule('fg-' + key, 'color', key)),
-        ...sides.map(side => rule('line-' + side, 'border-' + side.toLowerCase() + '-color', 'line'))
-    ].join('\n');
-
-    // getComputedStyle normally returns sRGB. Let the browser convert modern CSS color spaces when needed.
-    const cache = new Map();
-    let context;
-    function rgba(value) {
-        if (cache.has(value)) return cache.get(value);
-        let color = null;
-        const rgb = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(value);
-        if (rgb) {
-            color = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4] ?? 1)];
-        } else if (/^#[\da-f]{6}$/i.test(value)) {
-            color = [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16)).concat(1);
-        } else if (value && CSS.supports('color', value)) {
-            context ??= document.createElement('canvas').getContext('2d', {willReadFrequently: true});
-            if (context) {
-                context.clearRect(0, 0, 1, 1);
-                context.fillStyle = value;
-                context.fillRect(0, 0, 1, 1);
-                const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-                color = [r, g, b, a / 255];
-            }
-        }
-        if (cache.size > 2048) cache.clear();
-        cache.set(value, color);
-        return color;
-    }
-
-    const colors = Object.fromEntries(Object.entries(paint).map(([key, value]) => [key, rgba(value)]));
-    const luminances = new WeakMap();
-    function luminance(color) {
-        let value = luminances.get(color);
-        if (value === undefined) {
-            const [r, g, b] = color;
-            const linear = v => (v <= 10.31475 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-            value = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-            luminances.set(color, value);
-        }
-        return value;
-    }
-    function blend(fg, bg) {
-        if (fg[3] === 1) return fg;
-        if (!bg) return null;
-        return [0, 1, 2].map(i => fg[i] * fg[3] + bg[i] * (1 - fg[3])).concat(1);
-    }
-    function contrast(fg, bg) {
-        const a = luminance(blend(fg, bg)) + 0.05;
-        const b = luminance(bg) + 0.05;
-        return Math.max(a, b) / Math.min(a, b);
-    }
-    function hue([r, g, b]) {
-        if (Math.max(r, g, b) - Math.min(r, g, b) < 15) return null;
-        if (g >= r && g >= b) return 'green';
-        if (b >= r && b >= g) return r > g + 5 ? 'purple' : 'blue';
-        return g > b + 8 ? 'warm' : 'red';
-    }
-    function surface(color) {
-        // Keep saturated action buttons, translucent overlays and already dark surfaces.
-        if (color[3] < 0.98 || Math.min(...color.slice(0, 3)) < 142 || luminance(color) < 0.42) return null;
-        const tint = hue(color);
-        if (tint) return tint + 'Panel';
-        return color[0] >= 247 ? 'panel' : color[0] >= 214 ? 'field' : 'raised';
-    }
-    function textTone(fg, bg, inherited) {
-        if (!fg || !bg || fg[3] < 0.08) return null;
-        if (contrast(fg, bg) >= 4.5 && (!inherited || contrast(inherited, bg) >= 4.5)) return null;
-        const preferred = hue(fg) || (luminance(fg) < 0.065 ? 'text' : 'muted');
-        if (contrast(colors[preferred], bg) >= 4.5) return preferred;
-        if (contrast(colors.ink, bg) >= 4.5) return 'ink';
-        return contrast(colors.white, bg) >= 4.5 ? 'white' : 'black';
-    }
-
     let enabled = false;
-    let layoutFrame = null;
-    let idleTask = null;
-    let batchSize = 48;
     let menuId;
-    let installedStyle = false;
-    let states = new WeakMap();
-    const pending = new Set();
-    const walks = [];
-    const filter = {acceptNode: el => el.matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT};
-    const rootState = {bg: colors.page, source: '', result: colors.text};
-    const requestIdle = window.requestIdleCallback?.bind(window) || (callback => setTimeout(callback, 24));
-    const cancelIdle = window.cancelIdleCallback?.bind(window) || clearTimeout;
-
-    function paintLayout() {
-        layoutFrame = null;
-        if (!document.body) return;
-        const nodes = [];
-        for (const el of document.body.querySelectorAll(layoutSurfaces)) {
-            if (states.has(el) || el.closest(skip)) continue;
-            nodes.push(el);
-            if (nodes.length === layoutLimit) break;
-        }
-        // Measure the shell before paint. The idle scan still handles text, borders and content.
-        for (const el of nodes) if (el.hasAttribute(tones)) el.setAttribute(tones, '');
-        const backgrounds = nodes.map(el => {
-            const style = getComputedStyle(el);
-            const background = rgba(style.backgroundColor);
-            return background && style.backgroundImage === 'none' ? surface(background) : null;
-        });
-        nodes.forEach((el, i) => {
-            if (backgrounds[i]) el.setAttribute(tones, 'bg-' + backgrounds[i]);
-            else if (el.hasAttribute(tones)) el.removeAttribute(tones);
-        });
-    }
-
-    function scheduleLayoutPaint() {
-        if (layoutFrame === null) layoutFrame = requestAnimationFrame(paintLayout);
-    }
-
-    const bodyObserver = new MutationObserver(() => {
-        if (!document.body) return;
-        bodyObserver.disconnect();
-        scheduleLayoutPaint();
-    });
-
-    function plan(el, parent) {
-        const s = getComputedStyle(el);
-        const tags = [];
-        const bg = rgba(s.backgroundColor);
-        const hasBackgroundImage = s.backgroundImage !== 'none';
-        const bgTone = bg && !hasBackgroundImage ? surface(bg) : null;
-        if (bgTone) tags.push('bg-' + bgTone);
-        // A photograph or gradient supplies its own backdrop. Its original overlay text stays intact.
-        let backdrop = parent.bg;
-        if (hasBackgroundImage) backdrop = null;
-        else if (bgTone) backdrop = colors[bgTone];
-        else if (bg && bg[3] > 0) backdrop = blend(bg, parent.bg);
-        const fg = rgba(s.color);
-        const inherited = s.color === parent.source ? parent.result : null;
-        const tone = textTone(fg, backdrop, inherited);
-        if (tone) tags.push('fg-' + tone);
-        for (const side of sides) {
-            if (s['border' + side + 'Style'] === 'none' || s['border' + side + 'Width'] === '0px') continue;
-            const border = rgba(s['border' + side + 'Color']);
-            if (border && border[3] >= 0.45 && !hue(border) && luminance(border) > 0.49) tags.push('line-' + side);
-        }
-        states.set(el, {bg: backdrop, source: s.color, result: tone ? colors[tone] : (inherited || fg)});
-        return tags.join(' ');
-    }
-
-    function scheduleScan() {
-        if (idleTask === null) idleTask = requestIdle(scan, {timeout: 120});
-    }
-
-    function scan(deadline) {
-        idleTask = null;
-        const available = deadline && !deadline.didTimeout ? deadline.timeRemaining() : 5;
-        const started = performance.now();
-        for (const start of pending) {
-            if (!start.isConnected || start.closest(skip)) continue;
-            let parent = start.parentElement;
-            while (parent && !pending.has(parent)) parent = parent.parentElement;
-            if (parent) continue;
-            // An unfinished walk already covers insertions beyond its current node.
-            if (walks.some(walk => walk.root.contains(start) && (walk.currentNode === start ||
-                (walk.currentNode.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)))) continue;
-            // A fresh scan of an ancestor also covers any unfinished work below it.
-            for (let i = walks.length - 1; i >= 0; i--) {
-                if (start.contains(walks[i].root)) walks.splice(i, 1);
-            }
-            walks.push(document.createTreeWalker(start, NodeFilter.SHOW_ELEMENT, filter));
-        }
-        pending.clear();
-        const nodes = [];
-        const limit = Math.max(8, Math.floor(batchSize * Math.min(1, available / 5)));
-        while (walks.length && nodes.length < limit) {
-            const walk = walks[0];
-            if (!walk.root.contains(walk.currentNode) || !walk.root.isConnected) {
-                walks.shift();
-                if (walk.root.isConnected) queue(walk.root);
-                continue;
-            }
-            nodes.push(walk.currentNode);
-            if (!walk.nextNode()) walks.shift();
-        }
-        // Clear paint tokens while keeping color transitions disabled during measurement.
-        for (const el of nodes) if (el.hasAttribute(tones)) el.setAttribute(tones, '');
-        const tags = nodes.map(el => plan(el, states.get(el.parentElement) || rootState));
-        nodes.forEach((el, i) => {
-            if (tags[i]) el.setAttribute(tones, tags[i]);
-            else if (el.hasAttribute(tones)) el.removeAttribute(tones);
-        });
-        if (nodes.length === limit) {
-            const elapsed = Math.max(1, performance.now() - started);
-            batchSize = Math.max(12, Math.min(96, Math.floor(nodes.length * 5 / elapsed)));
-        }
-        if (walks.length || pending.size) scheduleScan();
-    }
-    function queue(el) {
-        if (!(el instanceof Element) || el.matches(skip)) return;
-        pending.add(el);
-        scheduleScan();
-    }
-
-    const observer = new MutationObserver(records => {
-        for (const record of records) {
-            if (record.type === 'attributes') {
-                const el = record.target;
-                if (!el.hidden && (record.attributeName !== 'open' || el.hasAttribute('open'))) queue(el);
-            } else {
-                for (const node of record.addedNodes) queue(node);
-            }
-        }
-    });
-
-    function startScan() {
-        bodyObserver.disconnect();
-        if (!document.body) return;
-        // Recheck the shell once after styles needed by the initial document have loaded.
-        scheduleLayoutPaint();
-        observer.observe(document.body, {
-            childList: true, subtree: true, attributes: true,
-            attributeFilter: ['hidden', 'open']
-        });
-        queue(document.body);
-    }
 
     function setTheme(on) {
         setPageColors(on);
-        if (enabled === on) return;
         enabled = on;
-        if (on) {
-            if (!installedStyle) { GM_addStyle(css); installedStyle = true; }
-            document.documentElement.setAttribute(active, '');
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', startScan, {once: true});
-                if (document.body) scheduleLayoutPaint();
-                else bodyObserver.observe(document.documentElement, {childList: true});
-            } else {
-                startScan();
-            }
-        } else {
-            document.removeEventListener('DOMContentLoaded', startScan);
-            bodyObserver.disconnect();
-            observer.disconnect();
-            if (layoutFrame !== null) cancelAnimationFrame(layoutFrame);
-            layoutFrame = null;
-            if (idleTask !== null) cancelIdle(idleTask);
-            idleTask = null;
-            pending.clear();
-            walks.length = 0;
-            document.documentElement.removeAttribute(active);
-            document.querySelectorAll('[' + tones + ']').forEach(el => el.removeAttribute(tones));
-            states = new WeakMap();
-        }
+        document.documentElement.toggleAttribute(active, on);
     }
+
     function refresh(value) {
         setTheme(value !== false);
         if (menuId !== undefined) GM_unregisterMenuCommand(menuId);
@@ -406,6 +123,63 @@
             refresh(next);
         });
     }
+
+    const baseCss = `
+        @layer avitoNightBase {
+            ${scope} {
+                scrollbar-color: #687889 ${paint.panel} !important;
+            }
+
+            /* Повторяем значения в местах, где Авито объявляет отдельную тему. */
+            ${scope}, ${scope} :where(#app > div > div, [class^="theme-"], [class*=" theme-"],
+                [style*="--theme-semantics-text-primary:"], [style*="--theme-semantics-bg-page:"],
+                messenger-mfe-minimessenger, msgr-reset) {
+                --theme-semantics-bg-page: ${paint.page} !important;
+                --theme-semantics-text-primary: ${paint.text} !important;
+                --theme-semantics-text-secondary: ${paint.muted} !important;
+                --theme-semantics-components-link-noAccent: ${paint.text} !important;
+                --theme-semantics-divider-default: ${paint.line} !important;
+                --theme-semantics-components-skeleton-start: ${paint.field} !important;
+            }
+
+            ${scope} :is([data-marker="layout/header-wrapper"], [data-marker="header-navigation"],
+                [data-marker="search-form"], [data-marker="footer"], [data-marker="search-filters"],
+                [role="dialog"]:not(:has([data-marker="item-view/main-gallery"])),
+                dialog:not(:has([data-marker="item-view/main-gallery"]))) {
+                background-color: ${paint.panel} !important;
+                color: ${paint.text} !important;
+            }
+
+            ${scope} :where([data-marker="page-title"], [data-marker="footer"],
+                [data-marker="header/login-button"], [data-marker="header/menu-profile"]) {
+                &, & :where(a, span, p, h1, h2, h3) { color: ${paint.text} !important; }
+                & a:is(:hover, :focus-visible), & a:is(:hover, :focus-visible) span {
+                    color: ${paint.blue} !important;
+                }
+            }
+
+            ${scope} :is(input, textarea)::placeholder {
+                color: #a6b3c1 !important;
+                opacity: 1;
+            }
+
+            ${scope} :focus-visible {
+                outline: 2px solid #70caff !important;
+                outline-offset: 2px;
+            }
+
+            ${scope} ::selection { background-color: #275b85; color: #fff; }
+            ${scope} dialog::backdrop { background-color: rgb(8 12 18 / 70%); }
+
+            ${scope} :is([data-marker="search-form/logo"], a[href="/"][title^="Авито"])
+                svg + svg path:not([fill]),
+            ${scope} [data-marker="search-form/logo"] > span:not([class*="logo_compact-"])
+                > svg path:not([fill]),
+            ${scope} [data-marker="search-form/logo/postfix"] svg path:not([fill]) {
+                fill: ${paint.text} !important;
+            }
+        }
+    `;
 
     // The map API lives in the page world. Keep the early theme styles in the DOM sandbox.
     function installDarkMapTiles(themeAttribute) {
@@ -562,7 +336,7 @@
     @layer avitoNightListing {
         :root[data-avito-night]:has([data-marker="item-view/title-info"]) {
 
-            /* Эти поверхности появляются до того, как фоновый обход назначит им тона. */
+            /* Оболочки объявления и серверные заглушки. */
             & #app div:has(.js-item-view-title-info),
             & :is(.js-item-view-title-info, .js-item-view-title-info > div, .js-item-view-main,
                 .js-item-view-main > div, [data-marker="item-view/title-info"],
@@ -576,7 +350,7 @@
                 color: ${paint.text} !important;
             }
 
-            /* Нейтральный текст и фон элементов, видимых до применения тонов. */
+            /* Семантические цвета компонентов объявления. */
             & :is([data-marker="item-view/item-price-container"],
                 [data-marker="item-view/item-view-contacts"], [data-marker="installments-promoblock"],
                 [data-marker="item-view/seller-info"], [data-marker="item-view/item-params"]) {
@@ -641,16 +415,35 @@
             }
 
             /* Единый фон за колонками, характеристиками и описанием. */
-            & :is(main, article, section, aside, div)[data-avito-night-tones~="bg-panel"]:has(
-                [data-marker="item-view/title-info"], [data-marker="item-view/main-gallery"],
-                [data-marker="item-view/item-price"], [data-marker="item-view/item-params"],
-                [data-marker="item-view/item-description"], [data-marker="item-view/seller-info"],
-                [data-marker="search-form"], [data-marker="search-form/logo"]
-            ),
             & :is([data-marker="item-navigation"], [data-marker="header-navigation"],
                 [data-marker="item-view/item-view-contacts"], [data-marker="item-view/item-params"],
                 [data-marker="item-view/item-description"], [data-marker="item-view/seller-info"]) {
-                background-color: #181b20 !important;
+                background-color: ${paint.page} !important;
+            }
+
+            & :is([data-marker="item-view/item-params"], [data-marker="item-view/item-description"],
+                [data-marker="item-map-wrapper"], [data-marker="icebreakers/title"]) {
+                &, & :where(h2, h3, ul, li, p) { color: ${paint.text} !important; }
+            }
+            & [data-marker="item-view/item-params"] li > span:first-child,
+            & [data-marker^="seo-navigation/seo-tags_link"]:not(:hover, :focus-within) {
+                color: ${paint.muted} !important;
+            }
+            & [data-marker^="seo-navigation/seo-tags_link"]:is(:hover, :focus-within) {
+                color: ${paint.blue} !important;
+            }
+            & :is(button[data-marker^="map-zoom-button_"], button[data-marker="map-my-geolocation"],
+                [data-marker="item-view/abuse-button"], label[data-marker="icebreakers"]) {
+                background-color: ${paint.field} !important;
+                border-color: ${paint.line} !important;
+                color: ${paint.text} !important;
+                transition-property: opacity, transform !important;
+
+                &:is(:hover, :focus-within) { background-color: ${paint.raised} !important; }
+                & :where(span, textarea) { color: ${paint.text} !important; }
+            }
+            & textarea[data-marker="icebreakers/textarea"] {
+                background-color: transparent !important;
             }
 
             /* Отдельный графитовый фон под главным фото. */
@@ -659,7 +452,7 @@
             }
             & #gallery-slider,
             & #gallery-slider :is(button:has(img), span[style*="--aspect-ratio"]),
-            & #gallery-slider :is(div,li)[data-avito-night-tones~="bg-panel"]:has(img),
+            & #gallery-slider :is(div, li):has(> img),
             & [data-marker="item-view/main-gallery"] [role="option"] button,
             & [data-marker="item-view/main-gallery"]:not(:has(#gallery-slider))
                 button:has(img):not([role="option"] *) {
@@ -792,9 +585,9 @@
                 }
 
                 & [style*="height"] > span[style*="background"]:is(
-                    [data-avito-night-tones~="bg-panel"],
-                    [data-avito-night-tones~="bg-field"],
-                    [data-avito-night-tones~="bg-raised"]
+                    [style*="#f2f1f0" i], [style*="#f5f5f5" i], [style*="#e0e0e0" i], [style*="#e8e8e8" i],
+                    [style*="rgb(242, 241, 240)"], [style*="rgb(224, 224, 224)"],
+                    [style*="var(--theme-semantics-divider-default)"]
                 ) {
                     background-color: #788698 !important;
                 }
@@ -885,6 +678,13 @@
                 transition-property: opacity, transform !important;
             }
 
+            ${scope} ${shell} {
+                border-color: ${paint.line} !important;
+            }
+            ${scope} ${shell}:focus-within {
+                border-color: ${paint.blue} !important;
+            }
+
             ${scope} ${field}::before, ${scope} ${field}::after,
             ${scope} ${business}::before, ${scope} ${business}::after {
                 background-color: transparent !important;
@@ -924,6 +724,23 @@
 
     const accountCss = `
         @layer avitoNightAccount {
+            ${scope} [style*="--semantics-components-messenger-bubble-incoming:"] {
+                --semantics-components-messenger-bubble-incoming: #2c323a !important;
+                --semantics-components-messenger-bubble-incomingPressed: #37404a !important;
+                --semantics-components-messenger-bubble-sent: #21415a !important;
+                --semantics-components-messenger-bubble-sentPressed: #2a506c !important;
+                --semantics-components-messenger-bubble-platform: #243c31 !important;
+                --semantics-components-messenger-bubble-platformPressed: #314b3e !important;
+            }
+
+            ${scope} :is(messenger-mfe-minimessenger, msgr-reset, [data-marker^="messenger/"],
+                [data-marker="mini-messenger"]) :where(input:not([type="file"], [type="hidden"]),
+                textarea, [contenteditable="true"][role="textbox"]) {
+                background-color: ${paint.field} !important;
+                color: ${paint.text} !important;
+                border-color: ${paint.line} !important;
+            }
+
             ${scope} messenger-mfe-minimessenger msgr-reset[class*="messenger-mini-mode-app-layout"] {
                 background-color: ${paint.panel} !important;
                 color: ${paint.text} !important;
@@ -937,6 +754,10 @@
             }
 
             ${scope}:has(.js-sidebar-menu-list-item-link) {
+                & :where(.js-sidebar-menu-list-item-link[aria-current="page"], [data-marker^="item-info/"]) {
+                    color: ${paint.text} !important;
+                }
+
                 & a.js-sidebar-menu-list-item-link[href]:not([aria-current="page"]) {
                     color: ${paint.blue} !important;
 
@@ -1001,6 +822,10 @@
                 }
             }
 
+            ${scope} [data-marker="visual-rubricator"] [class^="modal-"][class*=" modal_width_responsive-"] {
+                background-color: ${paint.panel} !important;
+            }
+
             ${scope} [data-marker="promo-widget"] [class*="root_preset_warmGray-"] {
                 & > [class*="background_color-"] {
                     background-color: ${paint.field} !important;
@@ -1018,6 +843,7 @@
 
                 & [data-marker^="top-rubricator/root-category-"] {
                     background-color: transparent !important;
+                    color: ${paint.text} !important;
                     transition-property: opacity, transform !important;
 
                     &[aria-checked="true"] { background-color: ${paint.field} !important; }
@@ -1038,7 +864,7 @@
             }
 
             ${scope} a:is([data-marker="category-widget/title-link"], [data-marker="category-widget/sliced-link"],
-                [data-marker^="category/["], [data-marker^="category["]) {
+                [data-marker^="category/["], [data-marker^="category["], [data-marker^="all-categories-popup/"]) {
                 &:is(:hover, :focus-visible) {
                     --avito-category-link-color: ${paint.blue};
                 }
@@ -1050,7 +876,7 @@
                 }
             }
 
-            /* Правила действуют при появлении панели, до фонового обхода DOM. */
+            /* Панель фильтров, включая элементы, появившиеся после поиска. */
             ${scope} ${catalogSidebar} {
                 background-color: ${paint.panel} !important;
                 accent-color: #3589bf;
@@ -1216,6 +1042,7 @@
         GM_addStyle(controlsCss);
         GM_addStyle(accountCss);
         GM_addStyle(catalogCss);
+        GM_addStyle(baseCss);
         refresh(GM_getValue(setting, true));
         GM_addValueChangeListener(setting, (_key, _old, value, remote) => {
             if (remote) refresh(value);
