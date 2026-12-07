@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Авито — тёмная тема
 // @namespace    local.avito.theme
-// @version      1.5.0
+// @version      1.5.1
 // @description  Тёмная тема с сохранением цветов фотографий. Переключатель в меню Tampermonkey.
 // @homepageURL  https://github.com/DrCramer/avito-dark
 // @updateURL    https://raw.githubusercontent.com/DrCramer/avito-dark/main/avito-dark.user.js
@@ -155,6 +155,19 @@
                 &, & :where(a, span, p, h1, h2, h3) { color: ${paint.text} !important; }
                 & a:is(:hover, :focus-visible), & a:is(:hover, :focus-visible) span {
                     color: ${paint.blue} !important;
+                }
+            }
+
+            ${scope} [data-marker="cookie-consent"] {
+                background-color: ${paint.panel} !important;
+                &, & :where(p, span, a) { color: ${paint.text} !important; }
+                & a[href] { color: ${paint.blue} !important; }
+                & button[data-marker^="cookie-consent/button"] {
+                    background-color: ${paint.field} !important;
+                    color: ${paint.text} !important;
+                    transition-property: opacity, transform !important;
+
+                    &:is(:hover, :focus-visible) { background-color: ${paint.raised} !important; }
                 }
             }
 
@@ -453,7 +466,7 @@
             & #gallery-slider,
             & #gallery-slider :is(button:has(img), span[style*="--aspect-ratio"]),
             & #gallery-slider :is(div, li):has(> img),
-            & [data-marker="item-view/main-gallery"] [role="option"] button,
+            & [data-marker="item-view/main-gallery"] :is([role="option"] button, span.bd116166030ca556),
             & [data-marker="item-view/main-gallery"]:not(:has(#gallery-slider))
                 button:has(img):not([role="option"] *) {
                 background-color: #29313b !important;
@@ -499,6 +512,9 @@
             }
             & [data-marker="item-map-wrapper"] [data-marker="map-full"] ymaps[class*="-map-bg"] {
                 background: #2b364a !important;
+            }
+            & [data-marker="map-full"] div:has(> button[data-marker^="map-zoom-button_"]) {
+                background-color: ${paint.panel} !important;
             }
 
             /* Псевдоэлементы используют эти цвета для фона и разделителя на всю ширину окна. */
@@ -604,9 +620,13 @@
     const city = '[data-marker="search-form/change-location"]';
     const searchButtons = ':is([data-marker^="top-rubricator/all-categories"], [data-marker="search-form/submit-button"]):not(:disabled, [aria-disabled="true"])';
 
-    const input = ':is(input[data-marker="search-form/suggest/input"], input[placeholder^="Поиск по объявлениям"], [data-marker="search-form"] input[name="q"])';
-    const shell = ':is([data-marker="search-form/suggest"], label:has(' + input + '))';
-    const field = ':is(' + shell + ', ' + input + ', ' + shell + ' :is(div, span):has(input))';
+    const searchForm = '[data-marker="search-form"]';
+    const searchInput = 'input:is([data-marker="search-form/suggest/input"], [name="q"], [placeholder^="Поиск по объявлениям"])';
+    const input = searchForm + ' ' + searchInput;
+    const searchShell = ':is([data-marker="search-form/suggest"], label:has(> ' + searchInput + '))';
+    const shell = searchForm + ' ' + searchShell;
+    const field = searchForm + ' :is(' + searchShell + ', ' + searchInput +
+        ', [data-marker="search-form/suggest"] > :is(div, span):has(> ' + searchInput + '))';
 
     const titles = ':is([data-marker="item-title"], [data-marker="item/title"], [data-marker="item"] :is(h2,h3), :is(h2,h3)[itemprop="name"] a)';
     const business = ':is(a[href*="/business360"], [aria-label="Искать в Бизнес 360" i], [title="Искать в Бизнес 360" i]):not(header *, nav *, footer *, [role="banner"] *, [data-marker="header/navbar"] *, :has(h2,h3,picture))';
@@ -623,9 +643,10 @@
     }
 
     const controlsCss = `
+        @layer avitoNightListing, avitoNightControls, avitoNightAccount, avitoNightCatalog, avitoNightBase;
         @layer avitoNightControls {
             ${lettering(nav, '#c6d0dc')}
-            ${lettering(actions + ', ' + city + ', ' + shell + ', ' + input + ', ' + business, '#edf0f4')}
+            ${lettering(actions + ', ' + city + ', ' + business, '#edf0f4')}
             ${lettering(titles, '#a8d7ff')}
             ${lettering(searchButtons, '#fff')}
 
@@ -676,6 +697,10 @@
                 background-color: #2a3038 !important;
                 background-image: none !important;
                 transition-property: opacity, transform !important;
+            }
+            ${scope} ${shell} :where(span, svg), ${scope} ${input} {
+                color: ${paint.text} !important;
+                -webkit-text-fill-color: currentColor !important;
             }
 
             ${scope} ${shell} {
@@ -1037,8 +1062,10 @@
         }
     `;
 
+    let listingStyle;
+    let mapBridgeInstalled = false;
+
     function init() {
-        GM_addStyle(listingCss);
         GM_addStyle(controlsCss);
         GM_addStyle(accountCss);
         GM_addStyle(catalogCss);
@@ -1047,15 +1074,20 @@
         GM_addValueChangeListener(setting, (_key, _old, value, remote) => {
             if (remote) refresh(value);
         });
-        installMapBridge();
+        syncListing();
+        if (window.navigation) window.navigation.addEventListener('currententrychange', syncListing);
+        else window.addEventListener('popstate', syncListing);
     }
 
-    function installMapBridge() {
+    function syncListing() {
         if (!/_\d+\/?$/.test(location.pathname)) {
-            window.navigation?.addEventListener('navigatesuccess', installMapBridge);
+            listingStyle?.remove();
+            listingStyle = undefined;
             return;
         }
-        window.navigation?.removeEventListener('navigatesuccess', installMapBridge);
+        listingStyle ??= GM_addStyle(listingCss);
+        if (mapBridgeInstalled) return;
+        mapBridgeInstalled = true;
         GM_addElement(document.head || document.documentElement, 'script', {
             textContent: `(${installDarkMapTiles})(${JSON.stringify(active)})`
         })?.remove();
